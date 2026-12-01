@@ -592,8 +592,8 @@
         // 字色由用户选择，描边色由字色各通道 +128 推导
         ctx.fillStyle = color;
         ctx.strokeStyle = outlineFromColor(color);
-        // 锐利硬边替代模糊阴影，宽度随字号缩放
-        ctx.lineWidth = Math.max(1, Math.round(fontSize / 16));
+        // 锐利硬边替代模糊阴影；线宽按字号等比缩放，不取整，保证缩略预览与导出一致
+        ctx.lineWidth = Math.max(0.5, fontSize / 16);
         ctx.lineJoin = 'round';
         ctx.shadowColor = 'transparent';
         ctx.shadowBlur = 0;
