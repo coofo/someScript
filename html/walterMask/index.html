@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- 封死网络出口：图片只允许 data:/blob:，禁止远程脚本、远程图片与任何网络请求 -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; media-src 'none'; form-action 'none'; base-uri 'none'">
+    <title>批量水印工具 - 图片加水印 免费不上传</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; }
+
+        .header { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; padding: 28px 20px; text-align: center; }
+        .header h1 { font-size: 24px; margin-bottom: 6px; }
+        .header p { font-size: 14px; opacity: .85; }
+
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+        .layout { display: grid; grid-template-columns: 320px 1fr; gap: 20px; }
+        @media (max-width: 768px) { .layout { grid-template-columns: 1fr; } }
+
+        .panel { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+        .panel h2 { font-size: 15px; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 2px solid #667eea; color: #444; }
+
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 4px; color: #666; }
+        .form-group input[type=text], .form-group input[type=number], .form-group select, .form-group textarea {
+            width: 100%; padding: 7px 10px; border: 1px solid #d0d0d0; border-radius: 6px;
+            font-size: 13px; outline: none;
+        }
+        .form-group input:focus, .form-group select:focus { border-color: #667eea; }
+        .form-group input[type=range] { width: 100%; }
+        .form-group input[type=color] { width: 50px; height: 32px; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; padding: 2px; }
+        .form-group .range-val { font-size: 12px; color: #999; float: right; }
+        /* 滑块：自绘轨道 + 大圆手柄，去掉原生的拖动迟滞 */
+        .form-group input[type=range] {
+            width: 100%; height: 22px; cursor: pointer; background: transparent;
+            -webkit-appearance: none; appearance: none;
+        }
+        .form-group input[type=range]::-webkit-slider-runnable-track {
+            height: 5px; border-radius: 3px; background: #e2e5f3;
+        }
+        .form-group input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none;
+            width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%;
+            background: #fff; border: 2px solid #667eea;
+            box-shadow: 0 1px 4px rgba(0,0,0,.22);
+            transition: transform .12s ease;
+        }
+        .form-group input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
+        .form-group input[type=range]::-moz-range-track { height: 5px; border-radius: 3px; background: #e2e5f3; }
+        .form-group input[type=range]::-moz-range-thumb {
+            width: 15px; height: 15px; border-radius: 50%; background: #fff;
+            border: 2px solid #667eea; box-shadow: 0 1px 4px rgba(0,0,0,.22);
+        }
+        .range-row { display: grid; grid-template-columns: 1fr 58px; gap: 8px; align-items: center; }
+        .range-row input[type=number] {
+            width: 100%; padding: 4px 2px; border: 1px solid #d0d0d0; border-radius: 5px;
+            font-size: 12px; text-align: center; outline: none;
+        }
+        .range-row input[type=number]:focus { border-color: #667eea; }
+
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+        .tab-bar { display: flex; margin-bottom: 14px; border-bottom: 2px solid #eee; }
+        .tab-bar .tab {
+            flex: 1; text-align: center; padding: 10px; cursor: pointer; font-size: 13px;
+            font-weight: bold; color: #999; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all .2s;
+        }
+        .tab-bar .tab.active { color: #667eea; border-bottom-color: #667eea; }
+
+        .drop-zone {
+            border: 2px dashed #ccc; border-radius: 10px; padding: 40px 20px; text-align: center;
+            cursor: pointer; transition: all .2s; margin-bottom: 16px; background: #fafbfc;
+        }
+        .drop-zone:hover, .drop-zone.dragover { border-color: #667eea; background: #f0f0ff; }
+        .drop-zone .icon { font-size: 40px; margin-bottom: 8px; }
+        .drop-zone p { font-size: 14px; color: #888; }
+        .drop-zone .hint { font-size: 12px; color: #bbb; margin-top: 4px; }
+
+        .image-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 12px; margin-bottom: 16px;
+        }
+        .image-card {
+            position: relative; border-radius: 8px; overflow: hidden; border: 1px solid #e0e0e0;
+            background: #f9f9f9; aspect-ratio: 1;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .image-card img, .image-card canvas.card-canvas {
+            max-width: 100%; max-height: 100%; display: block; background: #fff; cursor: zoom-in;
+        }
+        .image-card .card-actions {
+            position: absolute; top: 6px; right: 6px; display: flex; gap: 4px;
+        }
+        .image-card .card-btn {
+            width: 26px; height: 26px; border-radius: 50%; border: none;
+            background: rgba(0,0,0,.5); color: #fff; cursor: pointer; font-size: 14px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .image-card .card-btn:hover { background: rgba(0,0,0,.7); }
+        .image-card .card-label {
+            position: absolute; bottom: 0; left: 0; right: 0;
+            background: rgba(0,0,0,.6); color: #fff; font-size: 11px;
+            padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .image-card.selected { border-color: #667eea; box-shadow: 0 0 0 2px rgba(102,126,234,.3); }
+
+        .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+        .btn {
+            padding: 10px 24px; border: none; border-radius: 8px; font-size: 14px;
+            cursor: pointer; font-weight: bold; transition: all .2s;
+        }
+        .btn-primary { background: #667eea; color: #fff; }
+        .btn-primary:hover { background: #5a6fd6; }
+        .btn-success { background: #27ae60; color: #fff; }
+        .btn-success:hover { background: #1e8449; }
+        .btn-warning { background: #f39c12; color: #fff; }
+        .btn-warning:hover { background: #d68910; }
+        .btn-danger { background: #e74c3c; color: #fff; }
+        .btn-danger:hover { background: #c0392b; }
+        .btn-sm { padding: 6px 14px; font-size: 12px; }
+
+        .preview-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,.7); z-index: 1000; justify-content: center; align-items: center;
+        }
+        .preview-modal.show { display: flex; }
+        .preview-modal .modal-content {
+            background: #fff; border-radius: 10px; max-width: 90vw; max-height: 90vh;
+            overflow: auto; padding: 20px; position: relative;
+        }
+        .preview-modal img, .preview-modal canvas { max-width: 100%; max-height: 80vh; display: block; }
+        .preview-modal .close-btn {
+            position: absolute; top: 10px; right: 14px; background: none; border: none;
+            font-size: 24px; cursor: pointer; color: #666;
+        }
+
+        .progress-bar { width: 100%; height: 6px; background: #eee; border-radius: 3px; margin-bottom: 10px; display: none; }
+        .progress-bar .fill { height: 100%; background: #667eea; border-radius: 3px; transition: width .3s; }
+
+        .toast {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            background: #333; color: #fff; padding: 10px 28px; border-radius: 6px;
+            font-size: 14px; z-index: 9999; display: none;
+        }
+
+        .empty-state { text-align: center; padding: 60px 20px; color: #ccc; }
+        .empty-state .icon { font-size: 50px; margin-bottom: 10px; }
+
+        .checkbox-label { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>💧 批量水印工具</h1>
+    <p>拖拽图片 → 设置水印 → 一键批量处理下载 | 纯本地处理，图片不上传</p>
+</div>
+
+<div class="container">
+    <div class="layout">
+        <!-- 左侧：设置面板 -->
+        <div>
+            <div class="panel" style="margin-bottom:16px;">
+                <div class="tab-bar">
+                    <div class="tab active" data-tab="text" onclick="switchTab('text')">📝 文字水印</div>
+                    <div class="tab" data-tab="image" onclick="switchTab('image')">🖼️ 图片水印</div>
+                </div>
+
+                <!-- 文字水印设置 -->
+                <div id="tabText">
+                    <div class="form-group">
+                        <label>水印文字</label>
+                        <textarea id="wmText" rows="2" placeholder="输入水印文字" style="resize:vertical;">仅用于当前业务，他用无效</textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>字体</label>
+                            <select id="wmFont">
+                                <option value="SimHei">黑体</option>
+                                <option value="Microsoft YaHei">微软雅黑</option>
+                                <option value="SimSun">宋体</option>
+                                <option value="KaiTi">楷体</option>
+                                <option value="FangSong">仿宋</option>
+                                <option value="Arial">Arial</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>文字颜色</label>
+                            <input type="color" id="wmColor" value="#b8b8b8">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>字号</label>
+                        <div class="range-row">
+                            <input type="range" id="wmFontSize" min="12" max="200" step="1" value="36">
+                            <input type="number" id="wmFontSizeNum" min="12" max="200" step="1" value="36" title="可直接输入">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>透明度</label>
+                        <div class="range-row">
+                            <input type="range" id="wmOpacity" min="5" max="100" step="1" value="80">
+                            <input type="number" id="wmOpacityNum" min="5" max="100" step="1" value="80" title="可直接输入">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>旋转角度</label>
+                        <div class="range-row">
+                            <input type="range" id="wmRotate" min="-180" max="180" step="1" value="-30">
+                            <input type="number" id="wmRotateNum" min="-180" max="180" step="1" value="-30" title="可直接输入">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="optOutline"> 添加描边
+                        </label>
+                        <div id="outlineHint" style="font-size:11px; color:#999; margin-top:4px; line-height:1.5;">
+                            已关闭描边，只绘制字色。白底 / 浅底图上会明显变淡，建议改深色字或提高透明度。
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 图片水印设置 -->
+                <div id="tabImage" style="display:none;">
+                    <div class="form-group">
+                        <label>水印图片（建议PNG透明底）</label>
+                        <input type="file" id="wmImageFile" accept="image/*" style="font-size:12px;">
+                    </div>
+                    <div class="form-group">
+                        <label>水印大小</label>
+                        <div class="range-row">
+                            <input type="range" id="wmImgSize" min="5" max="100" step="1" value="30">
+                            <input type="number" id="wmImgSizeNum" min="5" max="100" step="1" value="30" title="可直接输入">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>透明度</label>
+                        <div class="range-row">
+                            <input type="range" id="wmImgOpacity" min="5" max="100" step="1" value="60">
+                            <input type="number" id="wmImgOpacityNum" min="5" max="100" step="1" value="60" title="可直接输入">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>旋转角度</label>
+                        <div class="range-row">
+                            <input type="range" id="wmImgRotate" min="-180" max="180" step="1" value="0">
+                            <input type="number" id="wmImgRotateNum" min="-180" max="180" step="1" value="0" title="可直接输入">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 通用设置 -->
+                <div style="margin-top:16px; padding-top:14px; border-top:1px solid #eee;">
+                    <h2>⚙️ 通用设置</h2>
+                    <div class="form-group">
+                        <label>水印位置</label>
+                        <select id="wmPosition">
+                            <option value="tile">平铺（满屏）</option>
+                            <option value="center">居中</option>
+                            <option value="top-left">左上角</option>
+                            <option value="top-right">右上角</option>
+                            <option value="bottom-left">左下角</option>
+                            <option value="bottom-right">右下角</option>
+                            <option value="bottom-center">底部居中</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>边距</label>
+                        <div class="range-row">
+                            <input type="range" id="wmMargin" min="0" max="200" step="1" value="20">
+                            <input type="number" id="wmMarginNum" min="0" max="200" step="1" value="20" title="可直接输入">
+                        </div>
+                    </div>
+                    <div class="form-group" id="tileGapGroup">
+                        <label>平铺间距</label>
+                        <div class="range-row">
+                            <input type="range" id="wmTileGap" min="30" max="500" step="5" value="100">
+                            <input type="number" id="wmTileGapNum" min="30" max="500" step="5" value="100" title="可直接输入">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>输出格式</label>
+                        <select id="outputFormat">
+                            <option value="png">PNG（无损）</option>
+                            <option value="jpeg">JPEG（体积小）</option>
+                            <option value="webp">WebP（现代格式）</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="qualityGroup" style="display:none;">
+                        <label>压缩质量</label>
+                        <div class="range-row">
+                            <input type="range" id="outputQuality" min="10" max="100" step="1" value="85">
+                            <input type="number" id="outputQualityNum" min="10" max="100" step="1" value="85" title="可直接输入">
+                        </div>
+                    </div>
+                    <label class="checkbox-label" style="margin-top:8px;">
+                        <input type="checkbox" id="optAutoPreview" checked> 修改参数后自动刷新预览
+                    </label>
+                </div>
+            </div>
+
+            <div class="btn-row" style="flex-direction:column;">
+                <button class="btn btn-primary" style="width:100%;" onclick="applyAll()">✨ 批量添加水印</button>
+                <button class="btn btn-success" style="width:100%;" onclick="downloadAll()">📥 全部下载</button>
+            </div>
+        </div>
+
+        <!-- 右侧：图片区域 -->
+        <div>
+            <div class="panel">
+                <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+                    <div class="icon">📁</div>
+                    <p>点击或拖拽图片到此处</p>
+                    <div class="hint">支持 JPG / PNG / WebP，可批量上传多张</div>
+                </div>
+                <input type="file" id="fileInput" multiple accept="image/*" style="display:none;" onchange="handleFiles(this.files)">
+
+                <div class="progress-bar" id="progressBar"><div class="fill" id="progressFill"></div></div>
+
+                <div class="btn-row" id="toolbarRow" style="display:none;">
+                    <button class="btn btn-sm btn-warning" onclick="selectAll()">全选</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteSelected()">删除选中</button>
+                    <button class="btn btn-sm btn-danger" onclick="clearAll()">清空全部</button>
+                    <span style="font-size:12px; color:#999; margin-left:auto;" id="statusText"></span>
+                </div>
+
+                <div id="imageGrid" class="image-grid"></div>
+                <div id="emptyState" class="empty-state">
+                    <div class="icon">🖼️</div>
+                    <p>暂无图片，请上传</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="preview-modal" id="previewModal">
+    <div class="modal-content">
+        <button class="close-btn" onclick="closePreviewModal()">✕</button>
+        <canvas id="previewImg"></canvas>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    let images = []; // {id, file, originalImg, watermarkedDataURL, name, selected}
+    let currentTab = 'text';
+    let wmImage = null;
+
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg; t.style.display = 'block';
+        setTimeout(() => t.style.display = 'none', 2000);
+    }
+
+    // ============ 通用工具 ============
+    // 文件名来自用户磁盘，直接拼进 innerHTML 会被当成 HTML 执行，必须转义
+    function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[ch]);
+    }
+
+    // 描边色：所选颜色的 RGB 每个通道 +128 后回绕（等价于与 0x80 异或，半反色）
+    function outlineFromColor(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        const shift = v => (v + 128) % 256;
+        return '#' + [shift((n >> 16) & 255), shift((n >> 8) & 255), shift(n & 255)]
+            .map(v => v.toString(16).padStart(2, '0')).join('');
+    }
+
+    // ============ Tab 切换 ============
+    function switchTab(tab) {
+        currentTab = tab;
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+        document.getElementById('tabText').style.display = tab === 'text' ? '' : 'none';
+        document.getElementById('tabImage').style.display = tab === 'image' ? '' : 'none';
+        // 切换水印类型后同步刷新卡片预览
+        if (images.length) paintPreview(false);
+    }
+
+    // ============ 输出格式切换 ============
+    document.getElementById('outputFormat').addEventListener('change', function() {
+        document.getElementById('qualityGroup').style.display = this.value === 'png' ? 'none' : '';
+    });
+
+    // ============ 平铺间距显示 ============
+    document.getElementById('wmPosition').addEventListener('change', function() {
+        document.getElementById('tileGapGroup').style.display = this.value === 'tile' ? '' : 'none';
+    });
+
+    // ============ 拖拽上传 ============
+    const dropZone = document.getElementById('dropZone');
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        handleFiles(e.dataTransfer.files);
+    });
+
+    // ============ 处理文件 ============
+    function handleFiles(files) {
+        const imgFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
+        if (!imgFiles.length) { showToast('请选择图片文件'); return; }
+
+        imgFiles.forEach(file => {
+            const reader = new FileReader();
+            reader.onload = e => {
+                const img = new Image();
+                img.onload = () => {
+                    images.push({
+                        id: Date.now() + Math.random(),
+                        file, name: file.name,
+                        originalImg: img,
+                        watermarkedDataURL: null,
+                        selected: false
+                    });
+                    renderGrid();
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+        showToast(`已添加 ${imgFiles.length} 张图片`);
+    }
+
+    // ============ 渲染图片网格 ============
+    function renderGrid() {
+        const grid = document.getElementById('imageGrid');
+        const empty = document.getElementById('emptyState');
+        const toolbar = document.getElementById('toolbarRow');
+
+        if (!images.length) { grid.innerHTML = ''; empty.style.display = ''; toolbar.style.display = 'none'; return; }
+        empty.style.display = 'none';
+        toolbar.style.display = '';
+        updateStatus();
+
+        grid.innerHTML = '';
+        images.forEach((item, i) => {
+            grid.innerHTML += `
+            <div class="image-card ${item.selected ? 'selected' : ''}" data-id="${item.id}">
+                <canvas class="card-canvas" onclick="previewImage(${i})"></canvas>
+                <div class="card-actions">
+                    <button class="card-btn" onclick="toggleSelect(${i})" title="选择">${item.selected ? '☑' : '☐'}</button>
+                    <button class="card-btn" onclick="downloadSingle(${i})" title="下载">⬇</button>
+                    <button class="card-btn" onclick="removeImage(${i})" title="删除">✕</button>
+                </div>
+                <div class="card-label">${escapeHtml(item.name)}</div>
+            </div>`;
+        });
+        // 直接画进 canvas，不做 toDataURL 编码 —— 拖动时才能跟手
+        images.forEach(item => drawCardPreview(item));
+    }
+
+    // 卡片预览：按缩略尺寸绘制（不编码、不生成 dataURL）
+    const PREVIEW_MAX = 720;
+    function drawCardPreview(item) {
+        const cv = document.querySelector(`.image-card[data-id="${item.id}"] canvas.card-canvas`);
+        if (!cv || !item.originalImg) return;
+        drawWatermarkToCanvas(cv, item.originalImg, PREVIEW_MAX);
+    }
+
+    // 把带水印的画面画到指定 canvas；maxSide 限制绘制尺寸（null 表示原图尺寸）
+    function drawWatermarkToCanvas(cv, img, maxSide) {
+        const w = img.naturalWidth, h = img.naturalHeight;
+        const k = maxSide ? Math.min(1, maxSide / Math.max(w, h)) : 1;
+        cv.width = Math.max(1, Math.round(w * k));
+        cv.height = Math.max(1, Math.round(h * k));
+
+        const ctx = cv.getContext('2d');
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+
+        const position = document.getElementById('wmPosition').value;
+        const margin = parseInt(document.getElementById('wmMargin').value);
+
+        if (currentTab === 'text') {
+            drawTextWatermark(ctx, cv, position, margin, k);
+        } else if (wmImage) {
+            drawImageWatermark(ctx, cv, position, margin, k);
+        }
+    }
+
+    function toggleSelect(i) { images[i].selected = !images[i].selected; renderGrid(); }
+    function selectAll() {
+        const allSelected = images.every(img => img.selected);
+        images.forEach(img => img.selected = !allSelected);
+        renderGrid();
+    }
+    function deleteSelected() {
+        images = images.filter(img => !img.selected);
+        renderGrid();
+        showToast('已删除选中');
+    }
+    function removeImage(i) { images.splice(i, 1); renderGrid(); }
+    function clearAll() { images = []; renderGrid(); showToast('已清空'); }
+    function updateStatus() {
+        const sel = images.filter(i => i.selected).length;
+        document.getElementById('statusText').textContent = `共 ${images.length} 张，已选 ${sel} 张`;
+    }
+
+    // ============ 预览 ============
+    function previewImage(i) {
+        const item = images[i];
+        if (!item) return;
+        // 弹窗按更高分辨率重绘，不依赖卡片缩略图，也不生成 dataURL
+        drawWatermarkToCanvas(document.getElementById('previewImg'), item.originalImg, 1600);
+        document.getElementById('previewModal').classList.add('show');
+    }
+    function closePreviewModal() { document.getElementById('previewModal').classList.remove('show'); }
+
+    // ============ 核心：添加水印 ============
+    async function applyAll() {
+        if (!images.length) { showToast('请先上传图片'); return; }
+
+        if (currentTab === 'image' && !wmImage) {
+            const fileInput = document.getElementById('wmImageFile');
+            if (fileInput.files.length) {
+                wmImage = await loadImage(fileInput.files[0]);
+            } else {
+                showToast('请先选择水印图片'); return;
+            }
+        }
+
+        // 只处理勾选的图片，如果没有勾选则处理所有图片
+        const selectedImages = images.filter(img => img.selected);
+        const imagesToProcess = selectedImages.length > 0 ? selectedImages : images;
+
+        const bar = document.getElementById('progressBar');
+        const fill = document.getElementById('progressFill');
+        bar.style.display = '';
+
+        for (let i = 0; i < imagesToProcess.length; i++) {
+            fill.style.width = ((i + 1) / imagesToProcess.length * 100) + '%';
+            imagesToProcess[i].watermarkedDataURL = await applyWatermark(imagesToProcess[i].originalImg);
+            await new Promise(r => setTimeout(r, 10));
+        }
+
+        bar.style.display = 'none';
+        renderGrid();
+        showToast(`✅ 已处理 ${imagesToProcess.length} 张图片`);
+    }
+
+    function applyWatermark(img) {
+        return new Promise(resolve => {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+
+            ctx.drawImage(img, 0, 0);
+
+            const position = document.getElementById('wmPosition').value;
+            const margin = parseInt(document.getElementById('wmMargin').value);
+
+            if (currentTab === 'text') {
+                drawTextWatermark(ctx, canvas, position, margin);
+            } else {
+                drawImageWatermark(ctx, canvas, position, margin);
+            }
+
+            const format = document.getElementById('outputFormat').value;
+            const quality = parseInt(document.getElementById('outputQuality').value) / 100;
+            const mime = format === 'jpeg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png';
+            resolve(canvas.toDataURL(mime, quality));
+        });
+    }
+
+    // k = 当前画布相对原图的缩放比；缩略预览传 <1，原图导出传 1
+    function drawTextWatermark(ctx, canvas, position, margin, k = 1) {
+        const text = document.getElementById('wmText').value || '水印';
+        const font = document.getElementById('wmFont').value;
+        const fontSize = parseInt(document.getElementById('wmFontSize').value) * k;
+        const color = document.getElementById('wmColor').value;
+        const opacity = parseInt(document.getElementById('wmOpacity').value) / 100;
+        const rotate = parseInt(document.getElementById('wmRotate').value);
+        const tileGap = parseInt(document.getElementById('wmTileGap').value) * k;
+        const useOutline = document.getElementById('optOutline').checked;
+        const m = margin * k;
+        const rad = rotate * Math.PI / 180;
+
+        ctx.save();
+        ctx.globalAlpha = opacity;
+        ctx.font = `bold ${fontSize}px "${font}"`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // 字色由用户选择，描边色由字色各通道 +128 推导
+        ctx.fillStyle = color;
+        ctx.strokeStyle = outlineFromColor(color);
+        // 锐利硬边替代模糊阴影，宽度随字号缩放
+        ctx.lineWidth = Math.max(1, Math.round(fontSize / 16));
+        ctx.lineJoin = 'round';
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+
+        function paintText(x, y) {
+            if (useOutline) ctx.strokeText(text, x, y);
+            ctx.fillText(text, x, y);
+        }
+
+        if (position === 'tile') {
+            const textW = ctx.measureText(text).width;
+            const gapX = textW + tileGap;
+            const gapY = fontSize + tileGap;
+            const diag = Math.sqrt(canvas.width ** 2 + canvas.height ** 2);
+
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(rad);
+
+            for (let x = -diag; x < diag; x += gapX) {
+                for (let y = -diag; y < diag; y += gapY) {
+                    paintText(x, y);
+                }
+            }
+        } else {
+            const pos = getSinglePosition(ctx, canvas, position, m, ctx.measureText(text).width, fontSize);
+            ctx.translate(pos.x, pos.y);
+            ctx.rotate(rad);
+            paintText(0, 0);
+        }
+
+        ctx.restore();
+    }
+
+    function drawImageWatermark(ctx, canvas, position, margin, k = 1) {
+        if (!wmImage) return;
+        const sizePercent = parseInt(document.getElementById('wmImgSize').value) / 100;
+        const opacity = parseInt(document.getElementById('wmImgOpacity').value) / 100;
+        const rotate = parseInt(document.getElementById('wmImgRotate').value);
+        const tileGap = parseInt(document.getElementById('wmTileGap').value) * k;
+        const m = margin * k;
+
+        const wmW = canvas.width * sizePercent;
+        const wmH = wmImage.naturalHeight * (wmW / wmImage.naturalWidth);
+
+        ctx.save();
+        ctx.globalAlpha = opacity;
+
+        if (position === 'tile') {
+            const gapX = wmW + tileGap;
+            const gapY = wmH + tileGap;
+            const diag = Math.sqrt(canvas.width ** 2 + canvas.height ** 2);
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(rotate * Math.PI / 180);
+            for (let x = -diag; x < diag; x += gapX) {
+                for (let y = -diag; y < diag; y += gapY) {
+                    ctx.drawImage(wmImage, x - wmW / 2, y - wmH / 2, wmW, wmH);
+                }
+            }
+        } else {
+            const pos = getSinglePosition(ctx, canvas, position, m, wmW, wmH);
+            ctx.translate(pos.x + wmW / 2, pos.y + wmH / 2);
+            ctx.rotate(rotate * Math.PI / 180);
+            ctx.drawImage(wmImage, -wmW / 2, -wmH / 2, wmW, wmH);
+        }
+
+        ctx.restore();
+    }
+
+    function getSinglePosition(ctx, canvas, position, margin, w, h) {
+        const cw = canvas.width, ch = canvas.height;
+        const positions = {
+            'center': { x: cw / 2, y: ch / 2 },
+            'top-left': { x: margin + w / 2, y: margin + h / 2 },
+            'top-right': { x: cw - margin - w / 2, y: margin + h / 2 },
+            'bottom-left': { x: margin + w / 2, y: ch - margin - h / 2 },
+            'bottom-right': { x: cw - margin - w / 2, y: ch - margin - h / 2 },
+            'bottom-center': { x: cw / 2, y: ch - margin - h / 2 },
+        };
+        return positions[position] || positions['center'];
+    }
+
+    function loadImage(file) {
+        return new Promise(resolve => {
+            const reader = new FileReader();
+            reader.onload = e => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // ============ 下载 ============
+    async function downloadSingle(i) {
+        const item = images[i];
+        if (!item) return false;
+        // 没有成品就按当前参数现做一张原图尺寸的；无论如何都不回退到原图
+        if (!item.watermarkedDataURL) {
+            showToast('正在生成原图尺寸水印…');
+            item.watermarkedDataURL = await applyWatermark(item.originalImg);
+        }
+        const src = item.watermarkedDataURL;
+        const format = document.getElementById('outputFormat').value;
+        const ext = format === 'jpeg' ? 'jpg' : format;
+        const baseName = item.name.replace(/\.[^.]+$/, '');
+        downloadData(src, `${baseName}_watermarked.${ext}`);
+        return true;
+    }
+
+    async function downloadAll() {
+        if (!images.length) { showToast('暂无图片'); return; }
+        // 与"批量添加水印"保持一致：有勾选只下载勾选的，没勾选下载全部
+        const selected = images.filter(img => img.selected);
+        const targets = selected.length > 0 ? selected : images;
+        for (const item of targets) {
+            // 缺成品就现做（downloadSingle 内部按当前参数生成原图尺寸）
+            await downloadSingle(images.indexOf(item));
+            await new Promise(r => setTimeout(r, 200));
+        }
+        showToast(`✅ 已下载 ${targets.length} 张图片`);
+    }
+
+    function downloadData(dataURL, filename) {
+        const a = document.createElement('a');
+        a.href = dataURL;
+        a.download = filename;
+        a.click();
+    }
+
+    // ============ 水印图片加载 ============
+    document.getElementById('wmImageFile').addEventListener('change', async function() {
+        if (this.files.length) {
+            wmImage = await loadImage(this.files[0]);
+            showToast('水印图片已加载');
+            // 直接重画卡片缩略图即可，不必整格重建
+            images.forEach(it => { it.watermarkedDataURL = null; });
+            paintPreview(false);
+        }
+    });
+
+    // ============ 滑块与数字框联动 ============
+    // range 是唯一数据源：拖滑块实时回写数字框；在数字框里直接输入或用上下键也能改
+    ['wmFontSize','wmOpacity','wmRotate','wmMargin','wmTileGap',
+        'wmImgSize','wmImgOpacity','wmImgRotate','outputQuality'].forEach(id => {
+        const range = document.getElementById(id);
+        const num = document.getElementById(id + 'Num');
+        if (!range || !num) return;
+        const lo = +range.min, hi = +range.max;
+
+        range.addEventListener('input', () => { num.value = range.value; });
+
+        num.addEventListener('input', () => {
+            const raw = +num.value;
+            if (num.value === '' || num.value === '-' || !isFinite(raw)) return;
+            range.value = Math.min(hi, Math.max(lo, raw));
+            schedulePreview(true);
+        });
+
+        // 失焦或回车时把越界值、小数值纠正回来
+        const normalize = () => {
+            const v = Math.min(hi, Math.max(lo, Math.round(+num.value || lo)));
+            num.value = v;
+            range.value = v;
+            schedulePreview(false);
+        };
+        num.addEventListener('blur', normalize);
+        num.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); num.blur(); } });
+    });
+
+    // ============ 实时预览（参数变化） ============
+    // 拖动时不做任何编码：直接重画 canvas，用 rAF 合并到每一帧，天然不排队
+    let previewRaf = 0;
+
+    function previewTargets() {
+        if (!images.length) return [];
+        const sel = images.filter(img => img.selected);
+        return sel.length ? sel : [images[0]];
+    }
+
+    function paintPreview(quick) {
+        const all = previewTargets();
+        const targets = quick ? all.slice(0, 1) : all;
+        for (const t of targets) drawCardPreview(t);
+    }
+
+    // quick=true：拖动中，前缘立即画一帧，之后按帧合并；false：松手后补齐所有目标
+    function schedulePreview(quick) {
+        // 参数一变，之前"批量添加水印"生成的成品就作废，下载时会按新参数重做
+        for (const it of images) it.watermarkedDataURL = null;
+        if (!document.getElementById('optAutoPreview').checked) return;
+        if (!images.length) return;
+        if (currentTab === 'image' && !wmImage) return;
+        if (quick) {
+            if (previewRaf) return;
+            previewRaf = requestAnimationFrame(() => { previewRaf = 0; paintPreview(true); });
+        } else {
+            if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
+            paintPreview(false);
+        }
+    }
+
+    ['wmFontSize','wmOpacity','wmRotate','wmMargin','wmTileGap',
+        'wmImgSize','wmImgOpacity','wmImgRotate','outputQuality'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => schedulePreview(true));
+        el.addEventListener('change', () => schedulePreview(false));
+    });
+
+    const colorPicker = document.getElementById('wmColor');
+    colorPicker.addEventListener('input', () => schedulePreview(true));
+    colorPicker.addEventListener('change', () => schedulePreview(false));
+
+    // 描边开关：关掉后描边色提示置灰，提示文字同步变化
+    function syncOutlineUI() {
+        const on = document.getElementById('optOutline').checked;
+        const hint = document.getElementById('outlineHint');
+        hint.textContent = on
+            ? '描边色 = 所选颜色各通道 +128（半反色），边缘锐利且不会过黑。'
+            : '已关闭描边，只绘制字色。白底 / 浅底上图会明显变淡，建议改深色字或提高透明度。';
+    }
+    document.getElementById('optOutline').addEventListener('change', () => {
+        syncOutlineUI();
+        schedulePreview(false);
+    });
+    syncOutlineUI();
+
+    ['wmText','wmFont','wmPosition','outputFormat'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('change', () => schedulePreview(false));
+    });
+</script>
+</body>
+</html>
