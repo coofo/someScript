@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HostedWeblate ai 辅助翻译
 // @namespace    https://github.com/coofo/someScript
-// @version      0.0.9
+// @version      0.0.10
 // @license      AGPL License
 // @description  HostedWeblate ai 辅助翻译，让ai帮你初翻，暂只支持openai兼容接口
 // @author       coofo
@@ -30,6 +30,8 @@
         apiHost: "",
         apiKey: "",
         model: "",
+        temperature: 0.7,
+        topP: 1,
         systemPrompt: "你是一位资深的专业翻译专家，精通多国语言与中文，拥有10年以上的翻译经验。\n" +
             "\n" +
             "你的任务是将用户提供的文本翻译成${targetLanguage}。请严格遵循以下规则：\n" +
@@ -79,6 +81,8 @@
                     {key: 'apiHost', type: 'text', label: 'API 主机', unit: '', default: defSetting.apiHost},
                     {key: 'apiKey', type: 'text', label: 'API 密钥', unit: '', default: defSetting.apiKey},
                     {key: 'model', type: 'text', label: '模型', unit: '', default: defSetting.model},
+                    {key: 'temperature', type: 'range', label: 'Temperature', min: 0, max: 2, step: 0.1, unit: '', default: defSetting.temperature},
+                    {key: 'topP', type: 'range', label: 'Top P', min: 0, max: 1, step: 0.05, unit: '', default: defSetting.topP},
                     // {key: 'downloadRetryTimes', type: 'range', label: '下载失败重试次数', min: 0, max: 5, step: 1, unit: '', default: defSetting.downloadRetryTimes},
                     // {key: 'downloadImgType', type: 'select', label: '优先下载的图片格式', options: ['avif', 'webp', 'webp,avif', 'jpeg'], default: defSetting.downloadImgType}
                 ]
@@ -286,7 +290,7 @@
                 apiKey: setting.apiKey,
                 model: setting.model,
                 requestType: 'gm',
-                params: { temperature: 0.7 },          // 可选，默认请求体参数
+                params: { temperature: setting.temperature, top_p: setting.topP },          // 可选，默认请求体参数
             });
 
             const baseInfo = {
