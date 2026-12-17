@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         HostedWeblate ai 辅助翻译
 // @namespace    https://github.com/coofo/someScript
-// @version      0.0.8
+// @version      0.0.9
 // @license      AGPL License
-// @description  HostedWeblate ai 辅助翻译
+// @description  HostedWeblate ai 辅助翻译，让ai帮你初翻，暂只支持openai兼容接口
 // @author       coofo
 // @updateURL    https://github.com/coofo/someScript/raw/main/tampermonkey/HostedWeblate.user.js
 // @downloadURL  https://github.com/coofo/someScript/raw/main/tampermonkey/HostedWeblate.user.js
