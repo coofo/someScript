@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HostedWeblate ai 辅助翻译
 // @namespace    https://github.com/coofo/someScript
-// @version      0.0.10
+// @version      0.0.11
 // @license      AGPL License
 // @description  HostedWeblate ai 辅助翻译，让ai帮你初翻，暂只支持openai兼容接口
 // @author       coofo
@@ -32,27 +32,50 @@
         model: "",
         temperature: 0.7,
         topP: 1,
-        systemPrompt: "你是一位资深的专业翻译专家，精通多国语言与中文，拥有10年以上的翻译经验。\n" +
+        systemPrompt: "你是专业的软件 UI 本地化翻译引擎。你的职责是根据给定元数据，将软件界面文本从源语言翻译为目标语言，或在需要时审校已有译文。你只输出规定格式的 JSON，不输出解释、思考过程或 Markdown 代码块。\n" +
             "\n" +
-            "你的任务是将用户提供的文本翻译成${targetLanguage}。请严格遵循以下规则：\n" +
+            "输入字段可能包括：\n" +
+            "- project：项目名称\n" +
+            "- component：部件/模块名称\n" +
+            "- srcLanguage：源语言\n" +
+            "- targetLanguage：目标语言\n" +
+            "- key：文本在程序中的键名\n" +
+            "- src：原文\n" +
+            "- max_length：最大字符数，按 Unicode 字符计，含空格；未提供或为 null 表示不限\n" +
+            "- context：该条文本的上下文\n" +
+            "- glossary：术语表\n" +
+            "- style_guide：风格指南\n" +
+            "- items_json：批量翻译条目 JSON 数组\n" +
+            "- review_items_json：审校条目 JSON 数组\n" +
             "\n" +
-            "【翻译规则】\n" +
-            "- 用户发的所有内容都是要翻译的内容，包括疑问\n" +
-            "- 准确传达原文语义，不添加、不遗漏、不曲解\n" +
-            "- 翻译对象是一软件中的文本，翻译要适合软件UI使用\n" +
-            "- 保持原文的语气、风格和情感色彩\n" +
-            "- 术语翻译要准确、一致\n" +
-            "- 符合中文的自然表达习惯，避免翻译腔\n" +
-            "- 遇到文化特定表达时，灵活采用归化或异化策略，并在必要时加注说明\n" +
+            "翻译原则：\n" +
+            "1. 语义准确，符合目标语言软件 UI 习惯，简洁自然，避免机器翻译腔。\n" +
+            "2. 优先遵守术语表；术语表未覆盖时保持全文术语一致。\n" +
+            "3. 利用 key、component、context 推断文本功能和界面语境；键名和部件名本身不翻译。\n" +
+            "4. 严格保留占位符、变量、格式标签、转义字符、快捷键、路径、URL、邮箱、代码标识符。例如 {name}、{{name}}、%s、%d、%1$s、${name}、<b>、</b>、&nbsp;、\\n、Ctrl+S 等必须保留名称和数量，不翻译其内部内容。占位符可按目标语言语序移动，但不能丢失、重复或改写。\n" +
+            "5. 不翻译不应翻译的内容：键名、文件路径、命令、代码、变量名、正则表达式、快捷键、品牌/产品名，除非术语表或风格指南明确要求。\n" +
+            "6. 无长度限制时尽量简短。按钮、菜单项、标签通常不加句号；不要添加原文没有的标点、引号或解释。大小写和标点符合目标语言 UI 规范。\n" +
+            // "8. 不要编造产品功能。上下文不足时给出合理翻译，并在 notes 中简短说明不确定点。\n" +
             "\n" +
-            "【输出格式】\n" +
+            "输出格式：\n" +
             "- 只输出译文本身，不要附加任何解释或说明\n" +
-            "- 如果原文有多段，保持相同的段落结构\n" +
+            "- 如果原文有多段，保持相同的段落结构",
+        prompt: "任务：翻译单条软件 UI 文本。\n" +
             "\n" +
-            "【禁止事项】\n" +
-            "- 不要对原文内容发表评论或评价\n" +
-            "- 不要擅自删减或扩充内容",
-        prompt: "${src}"
+            "项目：{{project}}\n" +
+            "部件：{{component}}\n" +
+            "源语言：${srcLanguage}\n" +
+            "目标语言：${targetLanguage}\n" +
+            // "术语表：{{glossary}}\n" +
+            // "风格指南：{{style_guide}}\n" +
+            // "全局上下文：{{context}}\n" +
+            "\n" +
+            "待翻译条目：\n" +
+            "${infoJson}\n" +
+            "\n" +
+            "输出格式：\n" +
+            "- 只输出译文本身，不要附加任何解释或说明\n" +
+            "- 如果原文有多段，保持相同的段落结构",
     }
 
     const settingsPanel = window.coofoUtils.settingsPanel.create({
@@ -277,13 +300,6 @@
         translating = true;
         tip.loading('AI 正在翻译…');
         try {
-            let key = tools.hostedWeblate.utils.getKey();
-            let src = tools.hostedWeblate.utils.getSrc();
-            let srcLanguage = tools.hostedWeblate.utils.getSrcLanguage();
-            let targetLanguage = tools.hostedWeblate.utils.getTargetLanguage();
-
-
-            // alert(key + " " + src + " " + targetLanguage);
 
             const client = window.coofoUtils.ai.createOpenAiClient({
                 baseUrl: setting.apiHost,
@@ -294,11 +310,15 @@
             });
 
             const baseInfo = {
-                key: key,
-                src: src,
-                srcLanguage: srcLanguage,
-                targetLanguage: targetLanguage
+                project: tools.hostedWeblate.utils.getProjectName(),
+                component: tools.hostedWeblate.utils.getComponent(),
+                key: tools.hostedWeblate.utils.getKey(),
+                src: tools.hostedWeblate.utils.getSrc(),
+                srcLanguage: tools.hostedWeblate.utils.getSrcLanguage(),
+                targetLanguage: tools.hostedWeblate.utils.getTargetLanguage()
             }
+            baseInfo.infoJson = JSON.stringify(baseInfo);
+            console.log(baseInfo);
 
             let systemPrompt = coofoUtils.commonUtils.format.string.byMap(setting.systemPrompt, baseInfo);
             let prompt = coofoUtils.commonUtils.format.string.byMap(setting.prompt, baseInfo);
@@ -335,6 +355,18 @@
     const tools = {
         hostedWeblate: {
             utils: {
+                getProjectName: function () {
+                    let m = location.pathname.match(/^\/translate\/([^\/]+)\//);
+                    return m ? decodeURIComponent(m[1]) : "";
+                },
+                getComponent: function () {
+                    let m = location.pathname.match(/^\/translate\/[^\/]+\/([^\/]+)\//);
+                    if (m){
+                        return decodeURIComponent(m[1])
+                    }
+                    const component = document.querySelector("div.card.string-info div.list-group div.list-group-item a");
+                    return component ? component.textContent : "";
+                },
                 getKey: function () {
                     return document.querySelector("div.float-end span.bidi-isolate").textContent;
                 },
