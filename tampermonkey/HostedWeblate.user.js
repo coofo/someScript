@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HostedWeblate ai 辅助翻译
 // @namespace    https://github.com/coofo/someScript
-// @version      0.0.11
+// @version      0.0.12
 // @license      AGPL License
 // @description  HostedWeblate ai 辅助翻译，让ai帮你初翻，暂只支持openai兼容接口
 // @author       coofo
@@ -120,10 +120,13 @@
                         md: [
                             '|占位符|说明|',
                             '|---|---|',
+                            '|${project}|项目名称|',
+                            '|${component}|项目/部件名称|',
                             '|${key}|键名|',
                             '|${src}|原文|',
                             '|${srcLanguage}|源语言|',
                             '|${targetLanguage}|目标语言|',
+                            '|${infoJson}|以上信息的json|',
                         ].join('\n')
                     },
                     {
